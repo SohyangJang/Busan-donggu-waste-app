@@ -1,4 +1,4 @@
-const CACHE_NAME = 'donggu-waste-v261111d';
+const CACHE_NAME = 'donggu-waste-v261118a';
 
 const urlsToCache = [
   './',

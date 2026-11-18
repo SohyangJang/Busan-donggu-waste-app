@@ -46,21 +46,11 @@ function escapeHtml(value){
 function findDbMatches(keyword, lang){
     const empty = { exact: [], similar: [] };
     if (typeof LANGS === "undefined") return empty;
-    const l = LANGS[lang] || LANGS.ko;
-    if (!l || !Array.isArray(l.db)) return empty;
-    const q = l.norm(String(keyword || ""));
-    if (!q) return empty;
-    const qc = q.replace(/\s+/g, "");
-    const isExactTerm = t => l.norm(t).replace(/\s+/g, "") === qc;
-    const isMatchTerm = t => {
-        const nt = l.norm(t);
-        if (!nt) return false;
-        return nt.includes(q) || q.includes(nt) ||
-            nt.split(" ").some(w => w.length > 1 && q.includes(w)) || isExactTerm(t);
-    };
-    const exact = l.db.filter(item => item.t.some(isExactTerm));
-    const similar = l.db.filter(item => !exact.includes(item) && item.t.some(isMatchTerm));
-    return { exact, similar };
+    const code = LANGS[lang] ? lang : "ko";
+    const l = LANGS[code];
+    if (!l || !Array.isArray(l.db) || typeof matchItems !== "function") return empty;
+    // 시민 화면과 같은 기준(utils.js matchItems)으로 대조
+    return matchItems(l, code, keyword);
 }
 
 function buildExistingContext(matches){
@@ -1598,6 +1588,22 @@ rows.forEach((item,index)=>{
            ">✅ 추가 완료</span>`
         : "";
 
+    // 정확히 일치하는 품목은 없지만, 지금 기준으로는 유사 품목이 안내되는 검색어
+    const nowSimilar = !isAdded &&
+        findDbMatches(item.keyword, item.language || "ko").similar.length > 0;
+    const similarBadge = nowSimilar
+        ? `<span class="similar-badge" title="지금은 시민 화면에서 유사 품목으로 안내돼요" style="
+                margin-left:6px;
+                padding:2px 8px;
+                border-radius:999px;
+                background:#e8f0ff;
+                color:#2f5bd3;
+                font-size:12px;
+                font-weight:600;
+                white-space:nowrap;
+           ">🔎 지금은 유사 안내</span>`
+        : "";
+
     // 이미 DB에 있으면 "추가 완료"가 우선, 아니면 저장된 AI 판단 표시
     const aiBadge = isAdded
         ? ""
@@ -1631,6 +1637,7 @@ rows.forEach((item,index)=>{
                 </span>
                 ${countBadge}
                 ${addedBadge}
+                ${similarBadge}
                 ${aiBadge}
             </div>
 
@@ -1773,6 +1780,95 @@ async function loadRecentSearches(){
 
 
 /* ==========================================================
+   19-1. 유사 품목으로 안내된 검색어
+   - 정확히 일치하는 품목은 없고 유사 품목으로만 안내된 검색어
+   - 검색 기록(최근 300건, 결과 있음)을 현재 품목 DB와 다시 대조해 계산
+     → data.js에 검색어를 추가하면 목록에서 자동으로 빠짐
+   ========================================================== */
+
+async function loadSimilarSearches(){
+    const area = document.getElementById("similarSearches");
+    if(!area) return;
+
+    try{
+        const {data,error}=await db
+        .from("search_logs")
+        .select("keyword,language,created_at")
+        .neq("result_type","none")
+        .order("created_at",{ascending:false})
+        .limit(300);
+
+        if(error) throw error;
+
+        const groups = [];
+        const byKey = new Map();
+
+        (data || []).forEach(function(row){
+            const lang = row.language || "ko";
+            const l = (typeof LANGS !== "undefined" && LANGS[lang]) ? LANGS[lang] : null;
+            const raw = String(row.keyword || "");
+            const norm = (l ? l.norm(raw) : raw.trim().toLowerCase()).replace(/\s+/g, "");
+            if(!norm) return;
+            const key = lang + "|" + norm;
+            if(byKey.has(key)){
+                const g = byKey.get(key);
+                if(g) g.count++;
+                return;
+            }
+            const m = findDbMatches(raw, lang);
+            if(m.exact.length || !m.similar.length){
+                byKey.set(key, null);   // 정확히 안내됐거나(또는 지금은 결과 없음) → 제외
+                return;
+            }
+            const first = m.similar[0];
+            const g = {
+                keyword: raw,
+                language: lang,
+                count: 1,
+                term: (m.termOf && m.termOf.get(first)) || "",
+                title: first.d || "",
+                more: m.similar.length - 1,
+            };
+            byKey.set(key, g);
+            groups.push(g);
+        });
+
+        const rows = groups.slice(0, 20);
+
+        if(rows.length === 0){
+            area.innerHTML = "유사 품목으로만 안내된 검색어가 없습니다.";
+            return;
+        }
+
+        area.innerHTML = rows.map(function(item){
+            const count = item.count > 1
+                ? `<span style="margin-left:6px;padding:2px 7px;border-radius:999px;background:#f1f1f4;color:#666;font-size:12px;white-space:nowrap;">${item.count}회</span>`
+                : "";
+            const lang = item.language !== "ko"
+                ? `<span style="margin-left:6px;color:#888;font-size:12px;">${escapeHtml(item.language)}</span>`
+                : "";
+            const more = item.more > 0 ? ` 외 ${item.more}개` : "";
+            return `
+            <div class="similar-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid #eee;">
+                <div style="display:flex;align-items:center;flex-wrap:wrap;">
+                    <span>${escapeHtml(item.keyword)}</span>${count}${lang}
+                </div>
+                <div style="font-size:12px;color:#2f5bd3;">
+                    → ${escapeHtml(item.title)}${item.term ? " (" + escapeHtml(item.term) + ")" : ""}${escapeHtml(more)}
+                </div>
+            </div>`;
+        }).join("");
+    }
+
+    catch(err){
+        console.error("유사 안내 검색어 오류:", err);
+        area.innerHTML = "데이터 불러오기 실패";
+    }
+}
+
+
+
+/* ==========================================================
    20. PART3 LOAD
    ========================================================== */
 
@@ -1783,6 +1879,9 @@ async function loadOperationData(){
 
 
     await loadFailedSearches();
+
+
+    await loadSimilarSearches();
 
 
     await loadRecentSearches();

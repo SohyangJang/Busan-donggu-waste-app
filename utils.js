@@ -35,3 +35,105 @@ return String(s||"")
 .trim();
 }
 
+
+/* ─────────────────────────────────────────────────
+   품목 검색 매칭 (시민 화면 app.js · 관리자 대시보드 공통)
+   - exact  : 검색어와 정확히 일치하는 검색어가 있는 품목
+   - similar: 부분 일치, 또는 (한국어) 같은 뜻의 말·한 글자 오타로 찾은 품목
+              → 화면에는 '유사 품목'으로 구분해 표시
+   ───────────────────────────────────────────────── */
+
+// 같은 뜻으로 보는 말 (앞 → 뒤로 바꿔 비교)
+const KO_SYNONYMS = [["껍데기", "껍질"], ["달걀", "계란"]];
+
+function koCanon(s){
+  let r = String(s || "").replace(/\s+/g, "");
+  KO_SYNONYMS.forEach(([a, b]) => { r = r.split(a).join(b); });
+  return r;
+}
+
+// 한글 음절을 자음·모음 단위로 분해 (오타 비교용)
+function toJamo(s){
+  const out = [];
+  for (const ch of String(s || "")) {
+    const code = ch.charCodeAt(0) - 0xAC00;
+    if (code >= 0 && code < 11172) {
+      out.push("L" + Math.floor(code / 588), "V" + Math.floor((code % 588) / 28));
+      if (code % 28) out.push("T" + (code % 28));
+    } else {
+      out.push(ch);
+    }
+  }
+  return out;
+}
+
+function editDistance(a, b){
+  const m = a.length, n = b.length;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+
+// l: LANGS[lang], lang: "ko" | "en" | ...
+// 반환: { exact:[품목], similar:[품목], termOf: Map(품목 → 비슷하다고 본 검색어) }
+function matchItems(l, lang, keyword){
+  const result = { exact: [], similar: [], termOf: new Map() };
+  if (!l || !Array.isArray(l.db)) return result;
+  const q = l.norm(String(keyword || ""));
+  if (!q) return result;
+  const qc = q.replace(/\s+/g, "");
+
+  const isExactTerm = t => l.norm(t).replace(/\s+/g, "") === qc;
+  const isMatchTerm = t => {
+    const nt = l.norm(t);
+    if (!nt) return false;
+    return nt.includes(q) || q.includes(nt) ||
+      nt.split(" ").some(w => w.length > 1 && q.includes(w)) || isExactTerm(t);
+  };
+
+  // 1) 정확히 일치
+  result.exact = l.db.filter(item => item.t.some(isExactTerm));
+
+  // 2) 부분 일치 (기존 방식)
+  l.db.forEach(item => {
+    if (result.exact.includes(item)) return;
+    const t = item.t.find(isMatchTerm);
+    if (t) { result.similar.push(item); result.termOf.set(item, t); }
+  });
+
+  // 3) 한국어만, 정확히 일치하는 품목이 없을 때
+  if (lang === "ko" && !result.exact.length) {
+    const qk = koCanon(qc);
+    const addBy = test => l.db.forEach(item => {
+      if (result.similar.includes(item)) return;
+      const t = item.t.find(term => {
+        const tk = koCanon(l.norm(term));
+        return tk ? test(tk) : false;
+      });
+      if (t) { result.similar.push(item); result.termOf.set(item, t); }
+    });
+
+    // 3-1) 같은 뜻의 말(껍질=껍데기, 계란=달걀)로 맞춰 비교
+    addBy(tk => tk === qk ||
+      (qk.length >= 2 && tk.length >= 2 && (tk.includes(qk) || qk.includes(tk))));
+
+    // 3-2) 그래도 못 찾았을 때만 한 글자 오타 허용 (세 글자 이상, 자음·모음 1개 차이)
+    //      예: 계랸껍질 → 계란껍질. 이미 찾은 경우엔 쓰지 않아 엉뚱한 품목이 섞이지 않게 함
+    if (!result.similar.length) {
+      const qj = toJamo(qk);
+      const maxD = qk.length >= 6 ? 2 : (qk.length >= 3 ? 1 : 0);
+      if (maxD > 0) {
+        addBy(tk => Math.abs(tk.length - qk.length) <= 1 &&
+          editDistance(qj, toJamo(tk)) <= maxD);
+      }
+    }
+  }
+
+  return result;
+}

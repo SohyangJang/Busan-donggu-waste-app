@@ -304,24 +304,10 @@ function go(){
   if (!q) return;
 
   const area = document.getElementById("ra");
-  const qc = q.replace(/\s+/g, "");
-  const isExactTerm = t => l.norm(t).replace(/\s+/g, "") === qc;
-  const isMatchTerm = t => {
-    const nt = l.norm(t);
-    return nt.includes(q) || q.includes(nt) || (nt.split(" ").some(w => w.length > 1 && q.includes(w))) || isExactTerm(t);
-  };
-  const matches = l.db.filter(item => item.t.some(isMatchTerm));
-
-// 검색어와 정확히 일치하는 품목을 먼저 표시
-  matches.sort((a, b) => {
-  const aExact = a.t.some(isExactTerm);
-  const bExact = b.t.some(isExactTerm);
-
-  if (aExact && !bExact) return -1;
-  if (!aExact && bExact) return 1;
-
-  return 0;
-});
+  // 검색 매칭은 utils.js matchItems (대시보드와 같은 기준)
+  // 정확히 일치하는 품목을 먼저, 그다음 유사 품목(부분 일치·같은 뜻의 말·한 글자 오타)
+  const found = matchItems(l, cur, raw);
+  const matches = [...found.exact, ...found.similar];
 
   let detectedType = "none";
   if (matches && matches.length > 0) {
@@ -347,14 +333,14 @@ function go(){
   }
 
   const sim = SIMILAR_TEXT[cur] || SIMILAR_TEXT.ko;
-  const hasExact = matches.some(m => m.t.some(isExactTerm));
+  const hasExact = found.exact.length > 0;
   const banner = hasExact ? "" : `<div class="sim-banner">${escapeHtml(sim.banner(raw))}</div>`;
 
   area.innerHTML = banner + matches.map(m => {
     const bl = l.ui.bl[m.c];
     const ko = m.c === "food" ? "음식물쓰레기전용용기" : m.c === "general" ? "종량제봉투" : "";
-    const isExact = m.t.some(isExactTerm);
-    const simTerm = isExact ? "" : (m.t.find(isMatchTerm) || "");
+    const isExact = found.exact.includes(m);
+    const simTerm = isExact ? "" : (found.termOf.get(m) || "");
     const simTag = isExact ? "" : `<div class="sim-tag">${escapeHtml(sim.tag)}${simTerm ? ": " + escapeHtml(simTerm) : ""}</div>`;
     return `<div class="rc ${m.c}">
       ${simTag}
