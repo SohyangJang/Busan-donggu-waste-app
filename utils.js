@@ -22,6 +22,18 @@ function nVi(s){
     .trim();
 }
 
+// 베트남어: 성조·đ를 지우지 않는 정규화 (검색어에 성조가 있을 때 비교용)
+function nViTone(s){
+  return String(s || "").toLowerCase()
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{N} ]/gu," ")
+    .replace(/\s+/g," ")
+    .trim();
+}
+function hasViTone(s){
+  return nViTone(s) !== nVi(s);
+}
+
 function nZh(s){
   return s.replace(/\s+/g,"").toLowerCase();
 }
@@ -83,8 +95,22 @@ function editDistance(a, b){
 // l: LANGS[lang], lang: "ko" | "en" | ...
 // 반환: { exact:[품목], similar:[품목], termOf: Map(품목 → 비슷하다고 본 검색어) }
 function matchItems(l, lang, keyword){
+  // 베트남어 검색어에 성조가 있으면 성조까지 맞춰 비교 (dầu 기름 ≠ đậu 콩)
+  // 성조 있는 검색어로만 비교하고, 아무것도 못 찾으면 기존 방식(성조 무시)으로 다시 찾음
+  if (lang === "vi" && l && Array.isArray(l.db) && hasViTone(String(keyword || ""))) {
+    const toned = matchItemsCore(
+      { norm: nViTone, db: l.db }, lang, keyword,
+      term => hasViTone(term)
+    );
+    if (toned.exact.length || toned.similar.length) return toned;
+  }
+  return matchItemsCore(l, lang, keyword, null);
+}
+
+function matchItemsCore(l, lang, keyword, termOk){
   const result = { exact: [], similar: [], termOf: new Map() };
   if (!l || !Array.isArray(l.db)) return result;
+  const termsOf = item => termOk ? item.t.filter(termOk) : item.t;
   const q = l.norm(String(keyword || ""));
   if (!q) return result;
   const qc = q.replace(/\s+/g, "");
@@ -98,12 +124,12 @@ function matchItems(l, lang, keyword){
   };
 
   // 1) 정확히 일치
-  result.exact = l.db.filter(item => item.t.some(isExactTerm));
+  result.exact = l.db.filter(item => termsOf(item).some(isExactTerm));
 
   // 2) 부분 일치 (기존 방식)
   l.db.forEach(item => {
     if (result.exact.includes(item)) return;
-    const t = item.t.find(isMatchTerm);
+    const t = termsOf(item).find(isMatchTerm);
     if (t) { result.similar.push(item); result.termOf.set(item, t); }
   });
 
