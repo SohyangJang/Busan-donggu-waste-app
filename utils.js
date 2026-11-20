@@ -125,13 +125,22 @@ function matchItems(l, lang, keyword){
 
     // 3-2) 그래도 못 찾았을 때만 한 글자 오타 허용 (세 글자 이상, 자음·모음 1개 차이)
     //      예: 계랸껍질 → 계란껍질. 이미 찾은 경우엔 쓰지 않아 엉뚱한 품목이 섞이지 않게 함
+    //      같은 뜻의 말로 바꾼 뒤(계란껍질)와 바꾸기 전 원래 글자(달걀껍데기) 둘 다 비교
+    //      예: 달갈껍데기 → 달걀껍데기 (바꾼 뒤에만 비교하면 '달갈'과 '계란'을 비교하게 됨)
     if (!result.similar.length) {
-      const qj = toJamo(qk);
-      const maxD = qk.length >= 6 ? 2 : (qk.length >= 3 ? 1 : 0);
-      if (maxD > 0) {
-        addBy(tk => Math.abs(tk.length - qk.length) <= 1 &&
-          editDistance(qj, toJamo(tk)) <= maxD);
-      }
+      const near = (a, b) => {
+        const maxD = a.length >= 6 ? 2 : (a.length >= 3 ? 1 : 0);
+        return maxD > 0 && Math.abs(a.length - b.length) <= 1 &&
+          editDistance(toJamo(a), toJamo(b)) <= maxD;
+      };
+      l.db.forEach(item => {
+        if (result.similar.includes(item)) return;
+        const t = item.t.find(term => {
+          const raw = l.norm(term).replace(/\s+/g, "");
+          return raw ? (near(qk, koCanon(raw)) || near(qc, raw)) : false;
+        });
+        if (t) { result.similar.push(item); result.termOf.set(item, t); }
+      });
     }
   }
 
