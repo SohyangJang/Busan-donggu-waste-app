@@ -240,7 +240,11 @@ function formatTel(tel) {
 function setLang(k){
   cur = k;
   const l = LANGS[k];
-  document.querySelectorAll(".lb").forEach(b => b.classList.toggle("on", b.dataset.l === k));
+  document.documentElement.lang = k; // 화면 읽기 프로그램이 선택한 언어로 읽도록
+  document.querySelectorAll(".lb").forEach(b => {
+    b.classList.toggle("on", b.dataset.l === k);
+    b.setAttribute("aria-pressed", b.dataset.l === k ? "true" : "false");
+  });
   document.getElementById("h1title").innerHTML = l.ui.h1;
   document.getElementById("h1sub").textContent = l.ui.sub;
   document.getElementById("slogan").textContent = l.ui.slogan;
@@ -268,7 +272,7 @@ function setLang(k){
   const recycleHint = document.getElementById("recycle-hint");
   if (recycleHint) recycleHint.style.display = k === "ko" ? "block" : "none";
 
-  document.getElementById("ra").innerHTML = `<div class="empty"><div class="ico">&#128465;</div><p>${l.ui.empty.replace("\n","<br>")}</p></div>`;
+  document.getElementById("ra").innerHTML = `<div class="empty"><div class="ico" aria-hidden="true">&#128465;</div><p>${l.ui.empty.replace("\n","<br>")}</p></div>`;
   document.getElementById("q").value = "";
   updateScheduleImage();
   renderDistrictSections(curDistrict, k);
@@ -280,7 +284,8 @@ function buildChips(l){
   const c = document.getElementById("ch");
   c.innerHTML = "";
   l.sg.forEach(s => {
-    const el = document.createElement("span");
+    const el = document.createElement("button");
+    el.type = "button";
     el.className = "chip";
     el.textContent = s;
     el.onclick = () => { document.getElementById("q").value = s; go(); };
@@ -502,8 +507,10 @@ const lr = document.getElementById("lr");
 if (lr) {
   Object.entries(LANGS).forEach(([k, v]) => {
     const b = document.createElement("button");
+    b.type = "button";
     b.className = "lb"; 
     b.dataset.l = k;
+    b.lang = k;
     b.textContent = v.name;
     b.onclick = () => setLang(k);
     lr.appendChild(b);
@@ -523,4 +530,4 @@ if ('serviceWorker' in navigator) {
 
 // 초기화 실행
 initDistrictSelect();
-setLang("ko");
+setLang("ko");

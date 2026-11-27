@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 <title>어디에 버리지? — 부산광역시</title>
-<link rel="stylesheet" href="style.css?v=1.1">
+<link rel="stylesheet" href="style.css?v=1.2">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#005fa8">
 <meta name="mobile-web-app-capable" content="yes">
@@ -22,7 +22,7 @@
     <!-- ★ 구군 선택 필터 바 -->
     <div class="district-bar">
       <div class="district-bar-inner">
-        <span class="district-bar-label">📍 부산지역 구군 선택</span>
+        <label class="district-bar-label" for="districtSelect"><span aria-hidden="true">📍</span> 부산지역 구군 선택</label>
         <div class="district-select-wrap">
           <select id="districtSelect" class="district-select">
           </select>
@@ -39,7 +39,7 @@
   <div class="header">
 
     <div class="gov-badge">
-      <span class="pin">📍</span>
+      <span class="pin" aria-hidden="true">📍</span>
       <span id="govBadgeText">BUSAN DONG-GU</span>
     </div>
 
@@ -61,7 +61,7 @@
     <div class="quick-icons">
 
       <div class="qi">
-        <div class="qi-icon">♻️</div>
+        <div class="qi-icon" aria-hidden="true">♻️</div>
         <div>
     <strong id="quick1Title"></strong>
     <span id="quick1Sub"></span>
@@ -69,7 +69,7 @@
       </div>
 
       <div class="qi">
-        <div class="qi-icon">🧾</div>
+        <div class="qi-icon" aria-hidden="true">🧾</div>
         <div>
     <strong id="quick2Title"></strong>
     <span id="quick2Sub"></span>
@@ -78,7 +78,7 @@
       </div>
 
       <div class="qi">
-        <div class="qi-icon">🌏</div>
+        <div class="qi-icon" aria-hidden="true">🌏</div>
         <div>
     <strong id="quick3Title"></strong>
     <span id="quick3Sub"></span>
@@ -106,7 +106,7 @@
  </div>
 </div>
 <div class="search-card">
- <div class="lang-row" id="lr"></div>
+ <div class="lang-row" id="lr" role="group" aria-label="언어 선택 / Language"></div>
  <div class="search-heading" id="search-heading">
 
 무엇을 버리시나요?
@@ -120,13 +120,13 @@
 
 </p>
   <div class="scard">
-    <span class="slb" id="slb"></span>
+    <label class="slb" id="slb" for="q"></label>
     <div class="sr">
-      <input type="text" id="q" autocomplete="off"/>
-      <button id="sb" onclick="go()"></button>
+      <input type="text" id="q" autocomplete="off" enterkeyhint="search"/>
+      <button type="button" id="sb" onclick="go()"></button>
     </div>
     <div class="recycle-hint" id="recycle-hint" style="display:none;">
-  ♻️ 재활용품도 검색할 수 있어요
+  <span aria-hidden="true">♻️</span> 재활용품도 검색할 수 있어요
 </div>
     <div class="chips">
       <span class="chip-lbl" id="chip-lbl"></span>
@@ -135,9 +135,9 @@
   </div>
 </div>
 
-<div class="result-area" id="ra">
+<div class="result-area" id="ra" aria-live="polite">
   <div class="empty">
-    <div class="ico">&#128465;</div>
+    <div class="ico" aria-hidden="true">&#128465;</div>
     <p id="empty-msg"></p>
   </div>
 </div>
